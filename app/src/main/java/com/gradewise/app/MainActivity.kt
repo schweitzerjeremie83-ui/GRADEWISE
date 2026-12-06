@@ -24,6 +24,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.gradewise.app.vision.CardPhotoAnalyzer
+import com.gradewise.app.vision.PhotoAnalysis
 
 private val Ink = Color(0xFF10131B)
 private val Panel = Color(0xFF1B2130)
@@ -115,10 +121,17 @@ private fun GradewiseHome() {
 @Composable
 private fun ScannerContent() {
     var selectedPhotos by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var analyses by remember { mutableStateOf<List<PhotoAnalysis>>(emptyList()) }
+    var analyzing by remember { mutableStateOf(false) }
+    var analysisError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 6)
     ) { uris ->
         selectedPhotos = uris.take(6)
+        analyses = emptyList()
+        analysisError = null
     }
 
     Text("PRÉ-GRADATION", color = Muted, fontSize = 11.sp,
@@ -126,107 +139,102 @@ private fun ScannerContent() {
     Spacer(Modifier.height(10.dp))
     Text("Évalue ta prochaine trouvaille.", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
     Spacer(Modifier.height(18.dp))
-    Surface(color = Panel, shape = RoundedCornerShape(22.dp),
-        modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             if (selectedPhotos.isEmpty()) {
-                Box(
-                    Modifier.fillMaxWidth().height(190.dp)
-                        .background(Color(0xFF252D3D), RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(Modifier.fillMaxWidth().height(190.dp).background(Color(0xFF252D3D), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Accent,
-                            modifier = Modifier.size(42.dp))
+                        Icon(Icons.Rounded.AddPhotoAlternate, null, tint = Accent, modifier = Modifier.size(42.dp))
                         Spacer(Modifier.height(10.dp))
                         Text("Importe les photos de ta carte", fontWeight = FontWeight.SemiBold)
                         Text("Recto, verso et détails rapprochés", color = Muted, fontSize = 12.sp)
                     }
                 }
             } else {
-                Text(
-                    "${selectedPhotos.size} photo(s) sélectionnée(s)",
-                    fontWeight = FontWeight.SemiBold
-                )
+                Text("${selectedPhotos.size} photo(s) sélectionnée(s)", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     selectedPhotos.forEachIndexed { index, uri ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            AsyncImage(
-                                model = uri,
-                                contentDescription = "Photo ${index + 1} de la carte",
-                                modifier = Modifier.size(width = 116.dp, height = 154.dp)
-                            )
+                            AsyncImage(model = uri, contentDescription = "Photo ${index + 1} de la carte", modifier = Modifier.size(width = 116.dp, height = 154.dp))
                             Spacer(Modifier.height(5.dp))
-                            Text(
-                                when(index) {
-                                    0 -> "Photo 1"
-                                    1 -> "Photo 2"
-                                    else -> "Détail ${index - 1}"
-                                },
-                                color = Muted,
-                                fontSize = 11.sp
-                            )
+                            Text("Photo ${index + 1}", color = Muted, fontSize = 11.sp)
                         }
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
             Button(
-                onClick = {
-                    photoPicker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
+                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Icon(Icons.Rounded.PhotoLibrary, null)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (selectedPhotos.isEmpty()) "Sélectionner des photos" else "Modifier les photos",
-                    fontWeight = FontWeight.Bold
-                )
+                Icon(Icons.Rounded.PhotoLibrary, null); Spacer(Modifier.width(8.dp))
+                Text(if (selectedPhotos.isEmpty()) "Sélectionner des photos" else "Modifier les photos", fontWeight = FontWeight.Bold)
             }
             if (selectedPhotos.isNotEmpty()) {
-                TextButton(
-                    onClick = { selectedPhotos = emptyList() },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        analyzing = true
+                        analyses = emptyList()
+                        analysisError = null
+                        scope.launch {
+                            try {
+                                analyses = withContext(Dispatchers.IO) {
+                                    selectedPhotos.map { CardPhotoAnalyzer.analyze(context, it) }
+                                }
+                            } catch (e: Exception) {
+                                analysisError = e.localizedMessage ?: "Erreur pendant l'analyse"
+                            } finally {
+                                analyzing = false
+                            }
+                        }
+                    },
+                    enabled = !analyzing,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF303A27), contentColor = Accent),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Rounded.DeleteOutline, null)
-                    Spacer(Modifier.width(6.dp))
+                    if (analyzing) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
+                    else Icon(Icons.Rounded.DocumentScanner, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (analyzing) "Analyse des photos…" else "Lancer l'analyse", fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = { selectedPhotos = emptyList(); analyses = emptyList(); analysisError = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Icon(Icons.Rounded.DeleteOutline, null); Spacer(Modifier.width(6.dp))
                     Text("Effacer la sélection", color = Muted)
                 }
             }
+            analysisError?.let {
+                Text("Échec de l'analyse : $it", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+            analyses.forEachIndexed { index, result ->
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = Color(0xFF394253))
+                Spacer(Modifier.height(10.dp))
+                Text("PHOTO ${index + 1} — ${result.title}", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                result.details.forEach { detail ->
+                    Text("• $detail", color = Color(0xFFD4D9E2), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                }
+            }
             Spacer(Modifier.height(4.dp))
-            Text(
-                "Jusqu'à 6 images. L'analyse automatique n'est pas encore activée.",
-                color = Muted,
-                fontSize = 11.sp
-            )
+            Text("Analyse locale : netteté, exposition et détection du contour externe. Aucun grade PSA n'est encore calculé.", color = Muted, fontSize = 11.sp)
         }
     }
     Spacer(Modifier.height(24.dp))
-    Text("MOTEURS D'ANALYSE", color = Muted, fontSize = 11.sp,
-        fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+    Text("MOTEURS D'ANALYSE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
     Spacer(Modifier.height(10.dp))
-    FeatureRow(Icons.Rounded.CenterFocusStrong, "Centrage", "Mesure géométrique des bordures")
-    FeatureRow(Icons.Rounded.Search, "Surface & état", "Rayures, plis, whitening et défauts")
-    FeatureRow(Icons.Rounded.AutoGraph, "Grade predictor", "Estimation probabiliste PSA 1–10")
-    FeatureRow(Icons.Rounded.Calculate, "Profit analyzer", "Marge nette et risque par scénario")
+    FeatureRow(Icons.Rounded.CenterFocusStrong, "Détection de carte", "Contour externe et proportions géométriques")
+    FeatureRow(Icons.Rounded.Search, "Qualité photo", "Netteté et exposition mesurées")
+    FeatureRow(Icons.Rounded.AutoGraph, "Grade predictor", "Non activé : calibration nécessaire")
+    FeatureRow(Icons.Rounded.Calculate, "Profit analyzer", "Calculateur de rentabilité à connecter à une inspection")
     Spacer(Modifier.height(18.dp))
     Surface(color = Color(0xFF29251C), shape = RoundedCornerShape(14.dp)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-            Icon(Icons.Rounded.Info, null, tint = Accent)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "GRADEWISE fournit une pré-évaluation indicative. Seul PSA attribue la note officielle ; une photo ne révèle pas tous les défauts.",
-                color = Color(0xFFE7DDBF), fontSize = 12.sp
-            )
+            Icon(Icons.Rounded.Info, null, tint = Accent); Spacer(Modifier.width(10.dp))
+            Text("Cette première analyse ne mesure pas encore le centrage des bordures imprimées ni les micro-défauts. Elle ne fournit aucune note PSA.", color = Color(0xFFE7DDBF), fontSize = 12.sp)
         }
     }
 }
