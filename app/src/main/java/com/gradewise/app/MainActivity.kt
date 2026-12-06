@@ -215,6 +215,20 @@ private fun ScannerContent() {
                 HorizontalDivider(color = Color(0xFF394253))
                 Spacer(Modifier.height(10.dp))
                 Text("PHOTO ${index + 1} — ${result.title}", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                result.centering?.let { c ->
+                    Surface(color = Color(0xFF252D3D), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("CENTRAGE MESURÉ — DOS", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column { Text("Gauche / droite", color = Muted, fontSize = 11.sp); Text(c.leftRightRatio, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                                Column { Text("Haut / bas", color = Muted, fontSize = 11.sp); Text(c.topBottomRatio, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                            }
+                            Text("Mesure expérimentale du dos standard.", color = Muted, fontSize = 10.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 result.details.forEach { detail ->
                     Text("• $detail", color = Color(0xFFD4D9E2), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                 }
@@ -273,5 +287,78 @@ private fun EmptySection(
             Spacer(Modifier.height(6.dp))
             Text(subtitle, color = Muted)
         }
+    }
+}
+
+
+@Composable
+private fun ProfileScreen() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("gradewise_profile", android.content.Context.MODE_PRIVATE) }
+    var displayName by remember { mutableStateOf(prefs.getString("display_name", "") ?: "") }
+    var gradingFee by remember { mutableStateOf(prefs.getString("grading_fee", "25") ?: "25") }
+    var shippingFee by remember { mutableStateOf(prefs.getString("shipping_fee", "8") ?: "8") }
+    var saved by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("PROFIL", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text("Tes paramètres", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = displayName, onValueChange = { displayName = it; saved = false }, label = { Text("Nom ou pseudo") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = gradingFee, onValueChange = { gradingFee = it; saved = false }, label = { Text("Frais de gradation par carte (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = shippingFee, onValueChange = { shippingFee = it; saved = false }, label = { Text("Expédition par carte (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(onClick = {
+            prefs.edit().putString("display_name", displayName.trim()).putString("grading_fee", gradingFee).putString("shipping_fee", shippingFee).apply()
+            saved = true
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)) {
+            Icon(Icons.Rounded.Save, null); Spacer(Modifier.width(8.dp)); Text("Enregistrer le profil", fontWeight = FontWeight.Bold)
+        }
+        if (saved) Text("Profil enregistré sur cet appareil.", color = Accent, fontSize = 12.sp)
+        Text("Stockage local sur ce téléphone. Aucun compte en ligne n'est créé.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun ProfitCalculatorScreen() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("gradewise_profile", android.content.Context.MODE_PRIVATE) }
+    var raw by remember { mutableStateOf("") }
+    var psa10 by remember { mutableStateOf("") }
+    var psa9 by remember { mutableStateOf("") }
+    var psa8 by remember { mutableStateOf("") }
+    var fee by remember { mutableStateOf(prefs.getString("grading_fee", "25") ?: "25") }
+    var shipping by remember { mutableStateOf(prefs.getString("shipping_fee", "8") ?: "8") }
+    var sellingRate by remember { mutableStateOf("0.13") }
+    var output by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("MARCHÉ & RENTABILITÉ", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text("Calculateur de marge", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(raw, { raw = it; output = null }, label = { Text("Prix d'achat raw (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(psa10, { psa10 = it; output = null }, label = { Text("Valeur PSA 10 (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(psa9, { psa9 = it; output = null }, label = { Text("Valeur PSA 9 (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(psa8, { psa8 = it; output = null }, label = { Text("Valeur PSA 8 ou moins (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(fee, { fee = it; output = null }, label = { Text("Gradation (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(shipping, { shipping = it; output = null }, label = { Text("Expédition (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(sellingRate, { sellingRate = it; output = null }, label = { Text("Frais de vente (0.13 = 13 %)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(onClick = {
+            val r = raw.toDoubleOrNull(); val ten = psa10.toDoubleOrNull()
+            val nine = psa9.toDoubleOrNull(); val eight = psa8.toDoubleOrNull()
+            val grading = fee.toDoubleOrNull(); val post = shipping.toDoubleOrNull(); val rate = sellingRate.toDoubleOrNull()
+            if (r == null || ten == null || nine == null || eight == null || grading == null || post == null || rate == null ||
+                listOf(r, ten, nine, eight, grading, post, rate).any { it < 0.0 } || rate >= 1.0) {
+                output = "Valeurs invalides : vérifie les montants et le taux de frais (entre 0 et 1)."
+            } else {
+                val gross = ten * 0.20 + nine * 0.50 + eight * 0.30
+                val net = gross * (1.0 - rate)
+                val total = r + grading + post
+                val profit = net - total
+                val breakEvenRaw = net - grading - post
+                output = "Revenu net espéré : %.2f €\nCoût total : %.2f €\nProfit espéré : %.2f €\nPrix raw maximal : %.2f €\nHypothèse fixe : 20 % PSA 10 / 50 % PSA 9 / 30 % PSA 8 ou moins.".format(java.util.Locale.FRANCE, net, total, profit, breakEvenRaw)
+            }
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)) {
+            Icon(Icons.Rounded.Calculate, null); Spacer(Modifier.width(8.dp)); Text("Calculer la rentabilité", fontWeight = FontWeight.Bold)
+        }
+        output?.let { Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Text(it, modifier = Modifier.padding(14.dp), color = Color.White, fontSize = 13.sp)
+        } }
+        Text("La distribution PSA est une hypothèse illustrative fixe, pas une prédiction issue de l'analyse.", color = Muted, fontSize = 11.sp)
     }
 }
