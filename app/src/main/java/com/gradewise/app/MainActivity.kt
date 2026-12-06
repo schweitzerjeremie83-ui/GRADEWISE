@@ -98,21 +98,9 @@ private fun GradewiseHome() {
             Spacer(Modifier.height(28.dp))
             when(selected) {
                 "Scanner" -> ScannerContent()
-                "Collection" -> EmptySection(
-                    "Ta collection",
-                    "Tes analyses et tes cartes gradées apparaîtront ici.",
-                    Icons.Rounded.Collections
-                )
-                "Marché" -> EmptySection(
-                    "Analyse de rentabilité",
-                    "Compare les valeurs raw, PSA 9 et PSA 10 pour calculer ton prix d'achat maximal.",
-                    Icons.Rounded.ShowChart
-                )
-                else -> EmptySection(
-                    "Réglages",
-                    "Configure les préférences d'analyse et les coûts de gradation.",
-                    Icons.Rounded.Settings
-                )
+                "Collection" -> EmptySection("Collection", "Historique persistant à implémenter.", Icons.Rounded.Collections)
+                "Marché" -> ProfitCalculatorScreen()
+                else -> ProfileScreen()
             }
         }
     }
